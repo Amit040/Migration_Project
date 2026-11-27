@@ -1,0 +1,16 @@
+{
+	"name": "Migrationproject2259",
+	"properties": {
+		"trustModeClaimForMi": {
+			"value": "Disabled",
+			"editable": true,
+			"isExplicitlySet": false
+		}
+	},
+	"location": "indiasouthcentral",
+	"identity": {
+		"type": "SystemAssigned",
+		"principalId": "97d57eec-e724-4544-86de-4a886ce6e964",
+		"tenantId": "2a82e526-f1c9-437f-a7aa-c059b19cb813"
+	}
+}

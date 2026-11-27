@@ -1,0 +1,222 @@
+{
+	"name": "PL_child_pipleine",
+	"properties": {
+		"activities": [
+			{
+				"name": "Look_max_value",
+				"type": "Lookup",
+				"dependsOn": [],
+				"policy": {
+					"timeout": "0.12:00:00",
+					"retry": 0,
+					"retryIntervalInSeconds": 30,
+					"secureOutput": false,
+					"secureInput": false
+				},
+				"userProperties": [],
+				"typeProperties": {
+					"source": {
+						"type": "SqlServerSource",
+						"sqlReaderQuery": {
+							"value": "select max(@{pipeline().parameters.pr_WatermarkColumn}) as max_value from @{pipeline().parameters.pr_SourceSchema}.@{pipeline().parameters.pr_SourceTable}",
+							"type": "Expression"
+						},
+						"queryTimeout": "02:00:00",
+						"partitionOption": "None"
+					},
+					"dataset": {
+						"referenceName": "DS_sql_source_config",
+						"type": "DatasetReference",
+						"parameters": {
+							"schema_name": {
+								"value": "@pipeline().parameters.pr_SourceSchema",
+								"type": "Expression"
+							},
+							"table_name": {
+								"value": "@pipeline().parameters.pr_SourceTable",
+								"type": "Expression"
+							}
+						}
+					},
+					"firstRowOnly": true
+				}
+			},
+			{
+				"name": "checking_data_existance",
+				"type": "IfCondition",
+				"dependsOn": [
+					{
+						"activity": "Look_max_value",
+						"dependencyConditions": [
+							"Succeeded"
+						]
+					}
+				],
+				"userProperties": [],
+				"typeProperties": {
+					"expression": {
+						"value": "@greater(\n        activity('Look_max_value').output.firstRow.max_value,\n        pipeline().parameters.pr_LastProcessedValue\n)",
+						"type": "Expression"
+					},
+					"ifTrueActivities": [
+						{
+							"name": "Copy data1",
+							"type": "Copy",
+							"dependsOn": [],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"source": {
+									"type": "SqlServerSource",
+									"sqlReaderQuery": {
+										"value": "@concat(\n    'SELECT * FROM ',\n        pipeline().parameters.pr_SourceSchema, '.', pipeline().parameters.pr_SourceTable,\n    if(\n        equals(pipeline().parameters.pr_LastProcessedValue, null),\n        '', \n        concat(\n            ' WHERE ', pipeline().parameters.pr_WatermarkColumn,\n            ' > ''', pipeline().parameters.pr_LastProcessedValue, ''''\n        )\n    )\n)\n",
+										"type": "Expression"
+									},
+									"queryTimeout": "02:00:00",
+									"partitionOption": "None"
+								},
+								"sink": {
+									"type": "ParquetSink",
+									"storeSettings": {
+										"type": "AzureBlobFSWriteSettings"
+									},
+									"formatSettings": {
+										"type": "ParquetWriteSettings"
+									}
+								},
+								"enableStaging": false,
+								"translator": {
+									"type": "TabularTranslator",
+									"typeConversion": true,
+									"typeConversionSettings": {
+										"allowDataTruncation": true,
+										"treatBooleanAsNumber": false
+									}
+								}
+							},
+							"inputs": [
+								{
+									"referenceName": "DS_source_sql",
+									"type": "DatasetReference",
+									"parameters": {
+										"schema_name": {
+											"value": "@pipeline().parameters.pr_SourceSchema",
+											"type": "Expression"
+										},
+										"table_name": {
+											"value": "@pipeline().parameters.pr_SourceTable",
+											"type": "Expression"
+										}
+									}
+								}
+							],
+							"outputs": [
+								{
+									"referenceName": "DS_sink_adls",
+									"type": "DatasetReference",
+									"parameters": {
+										"schema_name": {
+											"value": "@pipeline().parameters.pr_SourceSchema",
+											"type": "Expression"
+										},
+										"table_name": {
+											"value": "@pipeline().parameters.pr_SourceTable",
+											"type": "Expression"
+										},
+										"container_name": {
+											"value": "@pipeline().parameters.pr_SinkContainer",
+											"type": "Expression"
+										},
+										"folder_name": {
+											"value": "@concat(\n        pipeline().parameters.pr_SinkFolder,\n        formatDateTime(utcnow(),'/yyyy/MM')\n)",
+											"type": "Expression"
+										},
+										"file_name": {
+											"value": "@concat(\n        pipeline().parameters.pr_SinkFolder,'_',\n        formatDateTime(utcNow(),'yyyy/MMddHHmmss')\n)",
+											"type": "Expression"
+										}
+									}
+								}
+							]
+						},
+						{
+							"name": "Stored procedure1",
+							"type": "SqlServerStoredProcedure",
+							"dependsOn": [
+								{
+									"activity": "Copy data1",
+									"dependencyConditions": [
+										"Succeeded"
+									]
+								}
+							],
+							"policy": {
+								"timeout": "0.12:00:00",
+								"retry": 0,
+								"retryIntervalInSeconds": 30,
+								"secureOutput": false,
+								"secureInput": false
+							},
+							"userProperties": [],
+							"typeProperties": {
+								"storedProcedureName": "[dbo].[update_lpv]",
+								"storedProcedureParameters": {
+									"configID": {
+										"value": {
+											"value": "@pipeline().parameters.pr_config_id",
+											"type": "Expression"
+										},
+										"type": "Int32"
+									},
+									"lpv": {
+										"value": {
+											"value": "@activity('Look_max_value').output.firstRow.max_value",
+											"type": "Expression"
+										},
+										"type": "String"
+									}
+								}
+							},
+							"linkedServiceName": {
+								"referenceName": "DS_sql_source",
+								"type": "LinkedServiceReference"
+							}
+						}
+					]
+				}
+			}
+		],
+		"parameters": {
+			"pr_config_id": {
+				"type": "string"
+			},
+			"pr_SourceSchema": {
+				"type": "string"
+			},
+			"pr_SourceTable": {
+				"type": "string"
+			},
+			"pr_WatermarkColumn": {
+				"type": "string"
+			},
+			"pr_LastProcessedValue": {
+				"type": "string"
+			},
+			"pr_SinkContainer": {
+				"type": "string"
+			},
+			"pr_SinkFolder": {
+				"type": "string"
+			}
+		},
+		"annotations": [],
+		"lastPublishTime": "2026-11-24T18:22:12Z"
+	},
+	"type": "Microsoft.DataFactory/factories/pipelines"
+}
