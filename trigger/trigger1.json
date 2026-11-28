@@ -14,21 +14,10 @@
 		"type": "ScheduleTrigger",
 		"typeProperties": {
 			"recurrence": {
-				"frequency": "Week",
+				"frequency": "Minute",
 				"interval": 1,
-				"startTime": "2026-11-28T22:47:00",
-				"timeZone": "India Standard Time",
-				"schedule": {
-					"minutes": [
-						47
-					],
-					"hours": [
-						22
-					],
-					"weekDays": [
-						"Saturday"
-					]
-				}
+				"startTime": "2026-11-28T00:00:00",
+				"timeZone": "India Standard Time"
 			}
 		}
 	}
